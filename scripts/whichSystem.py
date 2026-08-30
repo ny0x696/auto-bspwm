@@ -1,7 +1,10 @@
 #!/usr/bin/python3
 #coding: utf-8
 
-import re, sys, subprocess
+import re
+import shutil
+import subprocess
+import sys
 
 # python3 wichSystem.py 10.10.10.188 
 
@@ -11,23 +14,28 @@ if len(sys.argv) != 2:
 
 def get_ttl(ip_address):
 
-    proc = subprocess.Popen(["/usr/bin/ping -c 1 %s" % ip_address, ""], stdout=subprocess.PIPE, shell=True)
-    (out,err) = proc.communicate()
+    ping = shutil.which("ping")
+    if ping is None:
+        raise RuntimeError("The ping command is not installed")
 
-    out = out.split()
-    out = out[12].decode('utf-8')
-
-    ttl_value = re.findall(r"\d{1,3}", out)[0]
-
-    return ttl_value
+    result = subprocess.run(
+        [ping, "-c", "1", "-W", "2", ip_address],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    match = re.search(r"ttl[=](\d{1,3})", result.stdout, re.IGNORECASE)
+    if match is None:
+        raise RuntimeError(f"Unable to determine TTL for {ip_address}")
+    return match.group(1)
 
 def get_os(ttl):
 
     ttl = int(ttl)
 
-    if ttl >= 0 and ttl <= 64:
+    if ttl <= 64:
         return "Linux"
-    elif ttl >= 65 and ttl <= 128:
+    elif ttl <= 128:
         return "Windows"
     else:
         return "Not Found"
