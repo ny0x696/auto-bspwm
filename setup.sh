@@ -1,4 +1,6 @@
-#!/usr/bin/bash
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
 
 # Author: Juan Rivas (aka @r1vs3c)
 
@@ -13,9 +15,9 @@ turquoiseColour="\e[0;36m\033[1m"
 grayColour="\e[0;37m\033[1m"
 
 # Global variables
-dir=$(pwd)
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 fdir="$HOME/.local/share/fonts"
-user=$(whoami)
+user="$(id -un)"
 
 trap ctrl_c INT
 
@@ -38,6 +40,17 @@ function banner(){
     	echo -e "                                             /_/${endColour}"
 }
 
+function clone_or_update(){
+	local repository="$1"
+	local destination="$2"
+
+	if [[ -d "$destination/.git" ]]; then
+		git -C "$destination" pull --ff-only
+	else
+		git clone "$repository" "$destination"
+	fi
+}
+
 if [ "$user" == "root" ]; then
 	banner
 	echo -e "\n\n${redColour}[!] You should not run the script as the root user!\n${endColour}"
@@ -47,25 +60,16 @@ else
 	sleep 1
 	echo -e "\n\n${blueColour}[*] Installing necessary packages for the environment...\n${endColour}"
 	sleep 2
-	sudo apt install -y kitty rofi feh xclip ranger i3lock-fancy scrot scrub wmname firejail imagemagick cmatrix htop neofetch python3-pip procps tty-clock fzf lsd bat pamixer flameshot
-	if [ $? != 0 ] && [ $? != 130 ]; then
-		echo -e "\n${redColour}[-] Failed to install some packages!\n${endColour}"
-		exit 1
-	else
-		echo -e "\n${greenColour}[+] Done\n${endColour}"
-		sleep 1.5
-	fi
+	sudo apt install -y kitty rofi feh xclip ranger i3lock-fancy scrot scrub wmname firejail imagemagick cmatrix htop neofetch procps tty-clock fzf lsd bat pamixer flameshot python3-pywal
 
 	echo -e "\n${blueColour}[*] Installing pywal...\n${endColour}"
 	sleep 2
-	sudo pip3 install pywal
-	if [ $? != 0 ] && [ $? != 130 ]; then
-		echo -e "\n${redColour}[-] Failed to install pywal or operation cancelled by user!\n${endColour}"
+	command -v wal >/dev/null || {
+		echo -e "\n${redColour}[-] pywal installation did not provide the wal command!\n${endColour}"
 		exit 1
-	else
-		echo -e "\n${greenColour}[+] Done\n${endColour}"
-		sleep 1.5
-	fi
+	}
+	echo -e "\n${greenColour}[+] Done\n${endColour}"
+	sleep 1.5
 
 	echo -e "\n${blueColour}[*] Starting installation of necessary dependencies for the environment...\n${endColour}"
 	sleep 0.5
@@ -105,11 +109,12 @@ else
 
 	echo -e "\n${blueColour}[*] Starting installation of the tools...\n${endColour}"
 	sleep 0.5
-	mkdir ~/tools && cd ~/tools
+	mkdir -p "$HOME/tools"
+	cd "$HOME/tools"
 
 	echo -e "\n${purpleColour}[*] Installing bspwm...\n${endColour}"
 	sleep 2
-	git clone https://github.com/baskerville/bspwm.git
+	clone_or_update https://github.com/baskerville/bspwm.git bspwm
 	cd bspwm
 	make -j$(nproc)
 	sudo make install
@@ -125,7 +130,7 @@ else
 
 	echo -e "\n${purpleColour}[*] Installing sxhkd...\n${endColour}"
 	sleep 2
-	git clone https://github.com/baskerville/sxhkd.git
+	clone_or_update https://github.com/baskerville/sxhkd.git sxhkd
 	cd sxhkd
 	make -j$(nproc)
 	sudo make install
@@ -141,9 +146,10 @@ else
 
 	echo -e "\n${purpleColour}[*] Installing polybar...\n${endColour}"
 	sleep 2
-	git clone --recursive https://github.com/polybar/polybar
+	clone_or_update https://github.com/polybar/polybar polybar
 	cd polybar
-	mkdir build
+	git submodule update --init --recursive
+	mkdir -p build
 	cd build
 	cmake ..
 	make -j$(nproc)
@@ -160,7 +166,7 @@ else
 
 	echo -e "\n${purpleColour}[*] Installing picom...\n${endColour}"
 	sleep 2
-	git clone https://github.com/ibhagwan/picom.git
+	clone_or_update https://github.com/ibhagwan/picom.git picom
 	cd picom
 	git submodule update --init --recursive
 	meson --buildtype=release . build
@@ -188,90 +194,64 @@ else
 		sleep 1.5
 	fi
 
-	echo -e "\n${purpleColour}[*] Installing Oh My Zsh and Powerlevel10k for user root...\n${endColour}"
-	sleep 2
-	sudo sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
-	sudo git clone --depth=1 https://github.com/romkatv/powerlevel10k.git /root/.oh-my-zsh/custom/themes/powerlevel10k
-	if [ $? != 0 ] && [ $? != 130 ]; then
-		echo -e "\n${redColour}[-] Failed to install Oh My Zsh and Powerlevel10k for user root!\n${endColour}"
-		exit 1
-	else
-		echo -e "\n${greenColour}[+] Done\n${endColour}"
-		sleep 1.5
-	fi
-
 	echo -e "\n${blueColour}[*] Starting configuration of fonts, wallpaper, configuration files, .zshrc, .p10k.zsh, and scripts...\n${endColour}"
 	sleep 0.5
 
 	echo -e "\n${purpleColour}[*] Configuring fonts...\n${endColour}"
 	sleep 2
 	if [[ -d "$fdir" ]]; then
-		cp -rv $dir/fonts/* $fdir
+		cp -rv "$script_dir/fonts/." "$fdir/"
 	else
-		mkdir -p $fdir
-		cp -rv $dir/fonts/* $fdir
+		mkdir -p "$fdir"
+		cp -rv "$script_dir/fonts/." "$fdir/"
 	fi
 	echo -e "\n${greenColour}[+] Done\n${endColour}"
 	sleep 1.5
 
 	echo -e "\n${purpleColour}[*] Configuring wallpaper...\n${endColour}"
 	sleep 2
-	if [[ -d "~/Wallpapers" ]]; then
-		cp -rv $dir/wallpapers/* ~/Wallpapers
+	if [[ -d "$HOME/Wallpapers" ]]; then
+		cp -rv "$script_dir/wallpapers/." "$HOME/Wallpapers/"
 	else
-		mkdir ~/Wallpapers
-		cp -rv $dir/wallpapers/* ~/Wallpapers
+		mkdir -p "$HOME/Wallpapers"
+		cp -rv "$script_dir/wallpapers/." "$HOME/Wallpapers/"
 	fi
-	wal -nqi ~/Wallpapers/archkali.png
-	sudo wal -nqi ~/Wallpapers/archkali.png
+	wal -nqi "$HOME/Wallpapers/archkali.png"
 	echo -e "\n${greenColour}[+] Done\n${endColour}"
 	sleep 1.5
 
 	echo -e "\n${purpleColour}[*] Configuring configuration files...\n${endColour}"
 	sleep 2
-	cp -rv $dir/config/* ~/.config/
+	mkdir -p "$HOME/.config"
+	cp -rv "$script_dir/config/." "$HOME/.config/"
 	echo -e "\n${greenColour}[+] Done\n${endColour}"
 	sleep 1.5
 
 	echo -e "\n${purpleColour}[*] Configuring the .zshrc and .p10k.zsh files...\n${endColour}"
 	sleep 2
-	cp -v $dir/.zshrc ~/.zshrc
-	sudo ln -sfv ~/.zshrc /root/.zshrc
-	cp -v $dir/.p10k.zsh ~/.p10k.zsh
-	sudo ln -sfv ~/.p10k.zsh /root/.p10k.zsh
+	cp -v "$script_dir/.zshrc" "$HOME/.zshrc"
+	cp -v "$script_dir/.p10k.zsh" "$HOME/.p10k.zsh"
 	echo -e "\n${greenColour}[+] Done\n${endColour}"
 	sleep 1.5
 
 	echo -e "\n${purpleColour}[*] Configuring scripts...\n${endColour}"
 	sleep 2
-	sudo cp -v $dir/scripts/whichSystem.py /usr/local/bin/
-	cp -rv $dir/scripts/*.sh ~/.config/polybar/shapes/scripts/
-	touch ~/.config/polybar/shapes/scripts/target
+	sudo install -m 0755 "$script_dir/scripts/whichSystem.py" /usr/local/bin/whichSystem.py
+	install -m 0755 "$script_dir/scripts/"*.sh "$HOME/.config/polybar/shapes/scripts/"
+	touch "$HOME/.config/polybar/shapes/scripts/target"
 	echo -e "\n${greenColour}[+] Done\n${endColour}"
 	sleep 1.5
 
 	echo -e "\n${purpleColour}[*] Configuring necessary permissions and symbolic links...\n${endColour}"
 	sleep 2
-	chmod -R +x ~/.config/bspwm/
-	chmod +x ~/.config/polybar/launch.sh
-	chmod +x ~/.config/polybar/shapes/scripts/*
-	sudo chmod +x /usr/local/bin/whichSystem.py
-	sudo chmod +x /usr/local/bin/screenshot
-	sudo chmod +x /usr/local/share/zsh/site-functions/_bspc
-	sudo chown root:root /usr/local/share/zsh/site-functions/_bspc
-	sudo mkdir -p /root/.config/polybar/shapes/scripts/
-	sudo touch /root/.config/polybar/shapes/scripts/target
-	sudo ln -sfv ~/.config/polybar/shapes/scripts/target /root/.config/polybar/shapes/scripts/target
-	cd ..
+	chmod -R +x "$HOME/.config/bspwm/"
+	chmod +x "$HOME/.config/polybar/launch.sh"
+	chmod +x "$HOME/.config/polybar/shapes/scripts/"*
 	echo -e "\n${greenColour}[+] Done\n${endColour}"
 	sleep 1.5
 
-	echo -e "\n${purpleColour}[*] Removing repository and tools directory...\n${endColour}"
-	sleep 2
-	rm -rfv ~/tools
-	rm -rfv $dir
-	echo -e "\n${greenColour}[+] Done\n${endColour}"
-	sleep 1.5
+	echo -e "\n${purpleColour}[*] Keeping the source checkout and build tools for repeatable runs...\n${endColour}"
+	sleep 1
 
 	echo -e "\n${greenColour}[+] Environment configured :D\n${endColour}"
 	sleep 1.5
@@ -281,7 +261,7 @@ else
 		read -r
 		REPLY=${REPLY:-"y"}
 		if [[ $REPLY =~ ^[Yy]$ ]]; then
-			echo -e "\n\n${greenColour}[+] Restarting the system...\n${endColor}"
+			echo -e "\n\n${greenColour}[+] Restarting the system...\n${endColour}"
 			sleep 1
 			sudo reboot
 		elif [[ $REPLY =~ ^[Nn]$ ]]; then
